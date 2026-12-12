@@ -68,3 +68,36 @@ max, mean_cpu_ms, mean_wait_ms`.
   `CUDA_VISIBLE_DEVICES` and any memory limit variables), so the initialization
   path matches production.
 - This is a measurement tool. It does not modify or optimize the lock.
+
+# CUDA symbol lookup benchmark (issue #480)
+
+[`bench_cuda_symbol_lookup.c`](bench_cuda_symbol_lookup.c) measures how long
+`cuGetProcAddress`, `cuGetProcAddress_v2` and `dlsym` take to return a function
+address. It requires a GPU and a driver supporting CUDA 12.6. The procedure
+queries request version 12060 with default stream flags.
+
+Build both revisions with the same settings. Run these commands from each
+checkout, omitting the benchmark target on revisions that predate it.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
+    -DDLSYM_HOOK_ENABLE=1 -DMULTIPROCESS_LIMIT_ENABLE=1 -DHOOK_MEMINFO_ENABLE=1 -DHOOK_NVML_ENABLE=1
+cmake --build build --target vgpu bench_cuda_symbol_lookup
+```
+
+Use the same benchmark executable for all three runs. Set `MAIN_LIBRARY` to
+the absolute path of the baseline build's `libvgpu.so`.
+
+```sh
+benchmark=./build/test/benchmark/bench_cuda_symbol_lookup
+export LIBCUDA_LOG_LEVEL=0 CUDA_DEVICE_MEMORY_LIMIT=4g
+env -u LD_PRELOAD "$benchmark" native
+LD_PRELOAD="${MAIN_LIBRARY:?}" "$benchmark" preload
+LD_PRELOAD="$PWD/build/libvgpu.so" "$benchmark" preload
+```
+
+Each run uses one thread and a fixed shuffle of eight hooked symbols and
+eight driver symbols. The benchmark checks which library owns each address
+before timing and verifies every lookup against that reference. After a
+warm-up round it reports the median of eight rounds of 131,072 lookups per
+interface, in nanoseconds per lookup.
