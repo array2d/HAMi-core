@@ -580,7 +580,8 @@ set_tests_properties(rate_limiter_recent_kernel PROPERTIES TIMEOUT 20)
 if (TARGET vgpu)
     add_test(NAME dlsym_rtld_next_preloaded
         COMMAND test_dlsym_rtld_next)
-    set_tests_properties(dlsym_rtld_next_preloaded PROPERTIES
+    add_test(NAME dlsym_hook_exports COMMAND test_dlsym_rtld_next hooks)
+    set_tests_properties(dlsym_rtld_next_preloaded dlsym_hook_exports PROPERTIES
         ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:vgpu>"
         TIMEOUT 10)
     # Needs a GPU: skips (77) when cuInit fails.
